@@ -4,7 +4,7 @@ Android bill/receipt scanner app: Expo SDK 58 + React Native 0.88 + React 19, Ty
 
 - npm only (`package-lock.json`, no bun/pnpm/yarn). Use `npx` for everything.
 - Add deps with `npx expo install <pkg>` — never `npm install <pkg>` (resolves SDK-compatible versions).
-- Verify before done: `npx expo lint` then `npx tsc --noEmit`. No test suite and no CI exist.
+- Verify before done: `npm test`, then `npx expo lint`, then `npx tsc --noEmit`. No CI exists.
 - This is SDK 58; don't trust memorized Expo/RN APIs. Check versioned docs at https://docs.expo.dev/versions/ and https://docs.expo.dev/llms.txt.
 
 ## Architecture
@@ -18,8 +18,15 @@ Android bill/receipt scanner app: Expo SDK 58 + React Native 0.88 + React 19, Ty
 
 - Money: integer minor currency units (cents). `1250` = 12.50.
 - Quantities: scaled integers with scale 1000 (3 decimal places). `1500` = 1.5, `250` = 0.25.
-- `ReceiptItem`: `{ id, name, unitPriceMinor, receiptQuantity, payableQuantity }`. `payableQuantity` 0 = unselected; > 0 = selected. Never exceeds `receiptQuantity`.
-- All calculations are pure functions in `src/domain/calculations.ts` — no mutable total state. The screen derives total via `useMemo(() => calculateTotal(items), [items])`.
+- `ReceiptItem`: `{ id, name, nameImageUri?, unitPriceMinor, receiptQuantity, payableQuantity }`. `payableQuantity` 0 = unselected; > 0 = selected. Never exceeds `receiptQuantity`. `nameImageUri` is set when OCR couldn't read the name; the UI shows a cropped name image instead of the text.
+- All calculations and OCR parsing are pure functions in `src/domain/` — no mutable total state. The screen derives total via `useMemo(() => calculateTotal(items), [items])`.
+
+## Tests
+
+- Jest with the `jest-expo` preset (`jest.config.js`); run with `npm test`.
+- Tests live in `src/domain/__tests__/<name>.test.ts`, one suite per domain module (`calculations.test.ts`, `receipt-parser.test.ts`).
+- Only pure domain logic is tested; UI components and native modules are not.
+- Add a test file next to any new pure domain code and keep it pure so it stays testable.
 
 ## Native build gotchas
 

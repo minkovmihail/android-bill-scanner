@@ -9,6 +9,7 @@ Built with Expo SDK 58, React Native 0.88, React 19, and TypeScript. OCR uses Go
 - Take a photo of a receipt or pick one from the gallery
 - On-device OCR extracts text and geometry (no network calls)
 - Spatial parser reconstructs receipt rows and extracts item names, quantities, and prices
+- Items whose names OCR couldn't read fall back to an image crop of the name from the original receipt
 - Tap items to select/deselect; selected items show ± quantity controls
 - Fractional quantities supported (3-decimal precision, e.g. 0.25 kg)
 - Live total updates instantly as you select or adjust quantities
@@ -34,11 +35,12 @@ The app uses native modules (`rn-mlkit-ocr`, `expo-image-picker`, `expo-dev-clie
 ### Verify changes
 
 ```bash
-npx expo lint        # ESLint (first run installs eslint-config-expo)
-npx tsc --noEmit     # TypeScript type-check
+npm test              # Jest (jest-expo preset) — domain unit tests
+npx expo lint         # ESLint (first run installs eslint-config-expo)
+npx tsc --noEmit      # TypeScript type-check
 ```
 
-No test suite or CI exists yet.
+No CI exists yet.
 
 ## Project structure
 
@@ -53,11 +55,14 @@ src/
     receipt-total.tsx      # Total display
     app-tabs.tsx           # Native tab bar
     themed-text.tsx        # Themed text primitive
+    (plus default Expo template components)
   constants/
     theme.ts        # Colors, spacing, fonts
   domain/
     receipt.ts      # ReceiptItem type, scaled-integer quantity helpers
     calculations.ts # Pure functions: selection, quantity step, total
+    receipt-parser.ts # Pure OCR parsing: column grouping, row → item, name crops
+    __tests__/      # Jest tests for calculations and receipt-parser
   hooks/            # Theme/color-scheme hooks
 assets/             # Images, icons
 android/            # Generated (CNG) — do not hand-edit
@@ -68,22 +73,29 @@ app.json            # Native config: plugins, permissions, icons
 
 - **Money**: integer minor currency units (cents). `1250` = 12.50.
 - **Quantities**: scaled integers with scale 1000 (3 decimal places). `1500` = 1.5, `250` = 0.25.
-- **ReceiptItem**: `{ id, name, unitPriceMinor, receiptQuantity, payableQuantity }`.
+- **ReceiptItem**: `{ id, name, nameImageUri?, unitPriceMinor, receiptQuantity, payableQuantity }`.
   - `payableQuantity` 0 = unselected; > 0 = selected. Never exceeds `receiptQuantity`.
-- All calculations are pure functions in `src/domain/calculations.ts` — no mutable total state.
+  - `nameImageUri` is set when the OCR name was unusable; the UI shows the cropped name image instead of the text.
+- All calculations and parsing are pure functions in `src/domain/` — no mutable total state.
 
 ## Architecture
 
 - **Expo Router** file-based routing: every file in `src/app/` is a route.
-- **OCR flow**: image → `MlkitOcr.recognizeText(uri)` → spatial row reconstruction → parser → domain items → React state → UI.
+- **OCR flow**: image → EXIF-correct with `expo-image-manipulator` → `MlkitOcr.recognizeText(uri)` → spatial row reconstruction → parser → domain items → React state → UI.
 - **State**: single `items: ReceiptItem[]` in the screen; total derived via `useMemo(() => calculateTotal(items), [items])`.
 - **No state management library, no persistence, no backend.**
+
+## Testing
+
+- Jest with the `jest-expo` preset; tests live in `src/domain/__tests__/`.
+- Pure domain logic (calculations, receipt parser) is covered; UI/native modules are not tested.
+- Add tests next to the code they cover: `__tests__/<name>.test.ts`.
 
 ## Known limitations
 
 - The parser expects at least 3 numbers per row (price, qty, total). Receipts without a visible quantity column won't parse.
 - No currency symbol in display (plain 2-decimal numbers).
-- No test infrastructure yet.
+- No CI.
 - App name/slug is still the default `test`; Android package is `com.anonymous.test`.
 
 ## License
