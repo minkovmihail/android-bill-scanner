@@ -10,19 +10,17 @@ import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
- * Formats a money amount in integer minor currency units for display.
- * The project has no currency-formatting convention yet; this matches the
- * existing screen's `toFixed(2)` style.
+ * Formats a money amount in minor units for display, matching the
+ * existing screen's `toFixed(2)` style (no currency-formatting convention).
  */
 export function formatMinorCurrency(minor: number): string {
   return (minor / 100).toFixed(2);
 }
 
 /**
- * Formats a scaled-integer quantity for display, dropping trailing zeros:
+ * Formats a scaled-integer quantity, dropping trailing zeros:
  * 1000 -> "1", 1500 -> "1.5", 250 -> "0.25", 125 -> "0.125".
- *
- * Input is already scaled (real value * 1000); do not scale again.
+ * Input is already scaled; do not scale again.
  */
 export function formatQuantity(quantity: number): string {
   const sign = quantity < 0 ? '-' : '';

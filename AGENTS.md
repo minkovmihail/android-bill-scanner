@@ -27,6 +27,10 @@ Android bill/receipt scanner app: Expo SDK 58 + React Native 0.88 + React 19, Ty
 - After changing `rn-mlkit-ocr` plugin options in `app.json` (e.g. `ocrModels`, currently `latin` bundled), you must rebuild the dev/native app — JS reload alone won't pick it up.
 - Android package is currently the default `com.anonymous.test`; app name/slug is `test`. If you change `app.json` name/slug/package, rebuild required.
 
+## Code comments
+
+- Keep code comments short and to the point — no more than 4 lines. The `/**` and `*/` markers of JSDoc blocks don't count toward the limit. No multi-paragraph commentary; prefer a concise one-liner unless extra context is essential.
+
 ## Asking questions
 
 - Ask the user a clarifying question or present a decision whenever anything is ambiguous — at any time, not just at the end.

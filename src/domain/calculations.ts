@@ -1,8 +1,6 @@
 /**
- * Pure calculation helpers for receipt items.
- *
- * All quantities are scaled integers (see receipt.ts): real value * 1000.
- * All money amounts are integer minor currency units.
+ * Pure calculation helpers for receipt items. Quantities are scaled
+ * integers (value * 1000, see receipt.ts); money is integer minor units.
  */
 
 import {
@@ -19,20 +17,10 @@ import {
 export const MIN_QUANTITY_STEP: ScaledQuantity = 1;
 
 /**
- * Quantity step for an item, in scaled integers.
- *
- * - Whole-number receipt quantities use a step of 1.
- * - Fractional quantities use the smallest decimal precision present
- *   in the receipt quantity (capped at the 0.001 minimum).
- *
- * The step for fractional quantities is the place value of the smallest
- * non-zero digit of the receipt quantity (never below the 0.001 minimum).
- *
- * Examples:
- * - receipt quantity 2.000  -> step 1
- * - receipt quantity 1.500  -> step 0.1
- * - receipt quantity 0.250  -> step 0.01
- * - receipt quantity 0.125  -> step 0.001
+ * Quantity step (in scaled integers) for an item:
+ * - Whole-number quantities -> step 1.
+ * - Fractional quantities -> place value of the least significant digit,
+ *   e.g. 1.500 -> 0.1, 0.250 -> 0.01, 0.125 -> 0.001 (min 0.001).
  */
 export function quantityStepFor(
   receiptQuantity: ScaledQuantity
@@ -56,10 +44,8 @@ export function quantityStepFor(
 }
 
 /**
- * Selects an item: sets payable quantity to 1, or to the full receipt
- * quantity when the receipt quantity is below 1.
- *
- * Returns a new item; the input is not mutated.
+ * Selects an item: payable = 1, or the full receipt quantity when it is
+ * below 1. Returns a new item; does not mutate the input.
  */
 export function selectItem(item: ReceiptItem): ReceiptItem {
   const payable = Math.min(ONE_QUANTITY, item.receiptQuantity);
@@ -82,11 +68,9 @@ export function toggleItemSelection(item: ReceiptItem): ReceiptItem {
 }
 
 /**
- * Changes payable quantity by delta (in scaled integers), snapped to
- * the item's quantity step and clamped to [0, receiptQuantity].
- *
- * - Decreasing below one step deselects the item (payable = 0).
- * - Increasing past receipt quantity clamps to receipt quantity.
+ * Changes payable quantity by delta (scaled integers), snapped to the
+ * item's step and clamped to [0, receiptQuantity]. Going below one step
+ * deselects; exceeding the receipt quantity clamps to it.
  */
 export function changePayableQuantity(
   item: ReceiptItem,

@@ -1,14 +1,4 @@
-/**
- * Pure receipt OCR parsing logic.
- *
- * Converts the structured output of ML Kit OCR (blocks -> lines -> words,
- * each with pixel frames) into receipt items, and derives crop rectangles
- * for item names that the Latin model could not reliably recognize.
- *
- * All frames and crop rectangles are in EXIF-corrected original-image
- * pixel coordinates — the same coordinate system as the OCR frames — so
- * no scaling or rotation is applied anywhere.
- */
+/** Pure receipt OCR parsing: converts ML Kit OCR output into receipt items. */
 
 import {
   type ReceiptItem,
@@ -38,18 +28,13 @@ export type NameCropRect = OcrFrame;
 
 export type ParsedReceipt = {
   items: ReceiptItem[];
-  /**
-   * Crop rectangle for each item whose OCR name was unusable, keyed by
-   * item id. Coordinates are pixels of the EXIF-corrected original image,
-   * the same coordinate system as the OCR frames.
-   */
+  /** Crop rect (EXIF-corrected pixels) for items whose OCR name was unusable. */
   nameCrops: Map<string, NameCropRect>;
 };
 
 /**
- * Merges overlapping/adjacent word frames horizontally. Words in the same
- * visual row can have slightly different y positions, so words whose x
- * ranges overlap or touch are treated as one group.
+ * Merges word frames into visual columns: words whose x ranges overlap or
+ * touch belong to the same group (y positions may vary slightly in a row).
  */
 export function groupWordsByX(words: OcrElement[]): OcrElement[][] {
   const sorted = [...words].sort((a, b) => a.frame.x - b.frame.x);
@@ -74,10 +59,8 @@ export function groupWordsByX(words: OcrElement[]): OcrElement[][] {
 }
 
 /**
- * Splits the words of one visual receipt row into name-column words and
- * numeric-column words. Numeric words are those whose text contains a
- * price/quantity/total-style number. Returns null when the split is
- * ambiguous (no numeric words), so no crop can be derived.
+ * Splits a receipt row's words into name-column and numeric-column groups.
+ * Returns null when no numeric word exists, so no crop can be derived.
  */
 export function findNameCropRect(
   words: OcrElement[]
@@ -117,13 +100,9 @@ export function findNameCropRect(
 }
 
 /**
- * Computes the final crop rectangle (with padding) for an item name,
- * clamped to the decoded image dimensions. The crop module rejects
- * out-of-bounds rectangles, so clamping is mandatory.
- *
- * `imageWidth`/`imageHeight` must be the dimensions of the EXIF-corrected
- * bitmap (never ImagePickerAsset dimensions, which may be unrotated).
- * Returns undefined when nothing remains after clamping.
+ * Pads and clamps a name crop rect to image bounds (crop module rejects
+ * out-of-bounds rects). imageWidth/Height must be the EXIF-corrected
+ * bitmap dimensions. Returns undefined if nothing remains after clamping.
  */
 export function computeNameCropRect(
   rect: NameCropRect,
@@ -151,10 +130,8 @@ export function computeNameCropRect(
 }
 
 /**
- * Extent of all OCR frames in pixel coordinates. This describes the area
- * of the EXIF-corrected image the OCR ran on; used to clamp crop
- * rectangles. Frames never exceed the bitmap, so this is a conservative
- * bound.
+ * Extent of all OCR frames in pixels — a conservative bound of the
+ * EXIF-corrected image area, used to clamp crop rectangles.
  */
 export function frameExtent(
   blocks: { frame: OcrFrame; lines: { frame: OcrFrame }[] }[]
@@ -176,12 +153,9 @@ export function frameExtent(
 }
 
 /**
- * Converts structured OCR output into receipt items.
- *
- * Rows whose extracted name contains no Latin letters (unusable by the
- * Latin model) are kept — their numeric values are still valid — and a
- * name crop rectangle is recorded in `nameCrops` so the caller can show
- * an image instead of incorrect OCR text.
+ * Converts structured OCR output into receipt items. Rows whose name has
+ * no Latin letters are kept (numbers still valid) with a crop rect in
+ * `nameCrops` so the UI can show an image instead of bad OCR text.
  */
 export function parseReceipt(blocks: any[]): ParsedReceipt {
   // 1. Collect all lines and their positions.

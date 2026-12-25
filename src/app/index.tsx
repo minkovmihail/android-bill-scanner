@@ -35,18 +35,9 @@ import { ReceiptTotal } from "@/components/receipt-total";
 
 /**
  * Creates a cached crop of an item name from the original receipt image.
- *
- * `rect` is in EXIF-corrected original-image pixel coordinates — the same
- * coordinate system as the ML Kit frames — so no scaling or rotation is
- * applied.
- *
- * `imageWidth`/`imageHeight` are the dimensions of the EXIF-corrected
- * bitmap; they come from the OCR pipeline context (never from
- * ImagePickerAsset, whose dimensions may be unrotated). Used only to clamp
- * the crop to the image, since the crop module rejects out-of-bounds
- * rects. Returns undefined when the crop cannot be produced; the caller
- * must then handle the item without a name image (never with an invented
- * name).
+ * `rect`/`imageWidth`/`imageHeight` are EXIF-corrected pixel coordinates
+ * (same system as the ML Kit frames). Returns undefined if the crop is
+ * empty; the caller must not invent a name.
  */
 async function cropItemName(
   imageUri: string,

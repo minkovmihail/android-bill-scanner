@@ -1,12 +1,7 @@
 /**
- * Core receipt domain model.
- *
- * Money and quantities use integer representations to avoid
- * floating-point errors:
- *
- * - Money is stored in integer minor currency units (e.g. cents).
- * - Quantities are stored as scaled integers with a scale of 1000,
- *   i.e. 1.000 kg is represented as 1000.
+ * Core receipt domain model. Money and quantities use integers to avoid
+ * floating-point errors: money in minor units (e.g. cents), quantities as
+ * scaled integers with scale 1000 (1.000 kg = 1000).
  */
 
 /** Quantity scale factor. Quantities support 3 decimal places (0.001). */
@@ -28,22 +23,16 @@ export type ScaledQuantity = number;
 export type MinorCurrency = number;
 
 /**
- * A single line of a receipt as parsed/selected by the app.
- *
- * - `unitPriceMinor` is the price of one unit in minor currency units.
- * - `receiptQuantity` is what the receipt says was ordered.
- * - `payableQuantity` is what the user chose to pay for.
- *   0 means unselected; > 0 means selected. Never exceeds
- *   `receiptQuantity`.
+ * A single receipt line: unit price, quantity ordered, and quantity the
+ * user chose to pay for (0 = unselected; never exceeds receiptQuantity).
  */
 export type ReceiptItem = {
   id: string;
   name: string;
   /**
-   * URI of a cached image crop of the item's name on the original
-   * receipt. When present, the UI displays this image instead of `name`
-   * (which contains unusable OCR text and may be empty). Undefined for
-   * items whose name was reliably recognized.
+   * URI of a cached crop of the item's name from the original receipt.
+   * When present, the UI shows this image instead of `name` (which holds
+   * unusable OCR text). Undefined when the name was recognized.
    */
   nameImageUri?: string;
   unitPriceMinor: MinorCurrency;
