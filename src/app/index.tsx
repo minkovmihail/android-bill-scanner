@@ -13,7 +13,7 @@ import {
 
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import MlkitOcr from "rn-mlkit-ocr";
+import { recognizeText } from "rn-mlkit-ocr";
 
 import {
     type ReceiptItem,
@@ -74,7 +74,6 @@ async function cropItemName(
 
 export default function App() {
   const [imageUri, setImageUri] = useState<string | null>(null);
-  const [recognizedText, setRecognizedText] = useState("");
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -103,14 +102,11 @@ export default function App() {
   async function processImage(uri: string) {
     setImageUri(uri);
     setLoading(true);
-    setRecognizedText("");
     setItems([]);
 
     try {
       // Run Google ML Kit OCR.
-      const result = await MlkitOcr.recognizeText(uri);
-
-      setRecognizedText(result.text);
+      const result = await recognizeText(uri);
 
       // Convert OCR text into receipt items.
       const { items: parsedItems, nameCrops } =
@@ -380,17 +376,5 @@ const styles = StyleSheet.create({
 
   itemList: {
     gap: 8,
-  },
-
-  rawTextContainer: {
-    backgroundColor: "#e2e8f0",
-    padding: 15,
-    borderRadius: 8,
-  },
-
-  rawText: {
-    fontSize: 13,
-    color: "#334155",
-    lineHeight: 21,
   },
 });

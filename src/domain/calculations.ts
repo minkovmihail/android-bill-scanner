@@ -9,8 +9,6 @@ import {
   type ScaledQuantity,
   ONE_QUANTITY,
   QUANTITY_SCALE,
-  fromScaledQuantity,
-  toScaledQuantity,
 } from "./receipt";
 
 /** Minimum quantity step: 0.001 in real units (1 in scaled integers). */
@@ -129,6 +127,3 @@ export function calculateTotal(items: readonly ReceiptItem[]): MinorCurrency {
     0
   );
 }
-
-// Re-exported for convenience when only conversions are needed.
-export { toScaledQuantity, fromScaledQuantity };

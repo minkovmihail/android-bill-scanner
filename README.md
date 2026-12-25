@@ -55,7 +55,8 @@ src/
     receipt-total.tsx      # Total display
     app-tabs.tsx           # Native tab bar
     themed-text.tsx        # Themed text primitive
-    (plus default Expo template components)
+    animated-icon.tsx      # Animated splash overlay
+    themed-view.tsx        # Themed view primitive
   constants/
     theme.ts        # Colors, spacing, fonts
   domain/
@@ -81,7 +82,7 @@ app.json            # Native config: plugins, permissions, icons
 ## Architecture
 
 - **Expo Router** file-based routing: every file in `src/app/` is a route.
-- **OCR flow**: image → EXIF-correct with `expo-image-manipulator` → `MlkitOcr.recognizeText(uri)` → spatial row reconstruction → parser → domain items → React state → UI.
+- **OCR flow**: image → `recognizeText(uri)` (rn-mlkit-ocr) → spatial row reconstruction → parser → domain items → React state → UI.
 - **State**: single `items: ReceiptItem[]` in the screen; total derived via `useMemo(() => calculateTotal(items), [items])`.
 - **No state management library, no persistence, no backend.**
 
