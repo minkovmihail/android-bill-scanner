@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
@@ -14,13 +14,18 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import MlkitOcr from "rn-mlkit-ocr";
 
-type ReceiptItem = {
-  id: string;
-  name: string;
-  quantity: string;
-  price: string;
-  total: string;
-};
+import {
+    type ReceiptItem,
+    toScaledQuantity,
+} from "@/domain/receipt";
+import {
+    calculateTotal,
+    decreasePayableQuantity,
+    increasePayableQuantity,
+    toggleItemSelection,
+} from "@/domain/calculations";
+import { ReceiptItemRow } from "@/components/receipt-item-row";
+import { ReceiptTotal } from "@/components/receipt-total";
 
 type OcrLine = {
   text: string;
@@ -186,12 +191,33 @@ function parseReceipt(blocks: any[]): ReceiptItem[] {
       });
     }
 
+    // Convert to the domain model. Prices are rounded to integer minor
+    // currency units (equivalent to the previous toFixed(2) behavior);
+    // quantities become scaled integers (3 decimal places).
+    const unitPriceMinor = Math.round(finalPrice * 100);
+    const receiptQuantity = toScaledQuantity(quantity);
+
+    // Handle unsafe conversions explicitly instead of inventing values.
+    if (
+      !Number.isSafeInteger(unitPriceMinor) ||
+      unitPriceMinor < 0 ||
+      !Number.isSafeInteger(receiptQuantity) ||
+      receiptQuantity <= 0
+    ) {
+      console.warn("Skipped item with unconvertible OCR values:", {
+        name,
+        finalPrice,
+        quantity,
+      });
+      return;
+    }
+
     items.push({
       id: `${index}`,
       name,
-      quantity: String(quantity),
-      price: finalPrice.toFixed(2),
-      total: total.toFixed(2),
+      unitPriceMinor,
+      receiptQuantity,
+      payableQuantity: 0,
     });
 
   });
@@ -205,6 +231,28 @@ export default function App() {
   const [recognizedText, setRecognizedText] = useState("");
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // The total is always derived from the current items; it is never
+  // stored in state.
+  const totalMinor = useMemo(() => calculateTotal(items), [items]);
+
+  function updateItem(updated: ReceiptItem) {
+    setItems((current) =>
+      current.map((item) => (item.id === updated.id ? updated : item))
+    );
+  }
+
+  function handleToggle(item: ReceiptItem) {
+    updateItem(toggleItemSelection(item));
+  }
+
+  function handleIncrease(item: ReceiptItem) {
+    updateItem(increasePayableQuantity(item));
+  }
+
+  function handleDecrease(item: ReceiptItem) {
+    updateItem(decreasePayableQuantity(item));
+  }
 
   async function processImage(uri: string) {
     setImageUri(uri);
@@ -341,44 +389,19 @@ export default function App() {
             Recognized Items ({items.length})
           </Text>
 
-          {/* Table header */}
-
-          <View style={styles.tableHeader}>
-            <Text style={[styles.cell, styles.itemColumn]}>
-              Item
-            </Text>
-            <Text style={[styles.cell, styles.qtyColumn]}>
-              Qty
-            </Text>
-            <Text style={[styles.cell, styles.priceColumn]}>
-              Unit
-            </Text>
-            <Text style={[styles.cell, styles.priceColumn]}>
-              Total
-            </Text>
+          <View style={styles.itemList}>
+            {items.map((item) => (
+              <ReceiptItemRow
+                key={item.id}
+                item={item}
+                onPress={handleToggle}
+                onIncreaseQuantity={handleIncrease}
+                onDecreaseQuantity={handleDecrease}
+              />
+            ))}
           </View>
 
-          {/* Table rows */}
-
-          {items.map((item) => (
-            <View key={item.id} style={styles.tableRow}>
-              <Text style={[styles.cell, styles.itemColumn]}>
-                {item.name}
-              </Text>
-
-              <Text style={[styles.cell, styles.qtyColumn]}>
-                {item.quantity}
-              </Text>
-
-              <Text style={[styles.cell, styles.priceColumn]}>
-                {item.price}
-              </Text>
-
-              <Text style={[styles.cell, styles.priceColumn]}>
-                {item.total}
-              </Text>
-            </View>
-          ))}
+          <ReceiptTotal totalMinor={totalMinor} />
         </View>
       )}
 
@@ -472,39 +495,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
 
-  tableHeader: {
-    flexDirection: "row",
-    backgroundColor: "#e2e8f0",
-    padding: 12,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-  },
-
-  tableRow: {
-    flexDirection: "row",
-    padding: 12,
-    backgroundColor: "#ffffff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
-  },
-
-  cell: {
-    fontSize: 12,
-    color: "#334155",
-  },
-
-  itemColumn: {
-    flex: 1,
-  },
-
-  qtyColumn: {
-    width: 35,
-    textAlign: "center",
-  },
-
-  priceColumn: {
-    width: 65,
-    textAlign: "right",
+  itemList: {
+    gap: 8,
   },
 
   rawTextContainer: {

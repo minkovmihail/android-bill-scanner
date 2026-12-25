@@ -1,41 +1,34 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+Android bill/receipt scanner app: Expo SDK 58 + React Native 0.88 + React 19, TypeScript strict. OCR via `rn-mlkit-ocr` (Android-only ML Kit) and image picking via `expo-image-picker`; main screen is `src/app/index.tsx`.
 
-## Expo has changed — do not trust your training data
+## Toolchain
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+- npm only (`package-lock.json`, no bun/pnpm/yarn). Use `npx` for everything.
+- Add deps with `npx expo install <pkg>` — never `npm install <pkg>` (resolves SDK-compatible versions).
+- Verify before done: `npx expo lint` then `npx tsc --noEmit`. No test suite and no CI exist.
+- This is SDK 58; don't trust memorized Expo/RN APIs. Check versioned docs at https://docs.expo.dev/versions/ and https://docs.expo.dev/llms.txt.
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+## Architecture
 
-## Commands
+- Expo Router file-based routing: every file in `src/app/` is a route; `_layout.tsx` defines navigators. Keep components/hooks/utils in `src/components`, `src/hooks`, `src/constants`.
+- Path aliases: `@/*` → `src/*`, `@/assets/*` → `assets/*`.
+- `app.json` is the single source of truth for native config (plugins, permissions, icons). Experiments enabled: `typedRoutes`, `reactCompiler`.
+- `android/` exists locally but is generated (CNG) and gitignored — never hand-edit it. Change native behavior via `app.json` plugins/config, then re-prebuild.
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+## Domain model
 
-```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
-```
+- Money: integer minor currency units (cents). `1250` = 12.50.
+- Quantities: scaled integers with scale 1000 (3 decimal places). `1500` = 1.5, `250` = 0.25.
+- `ReceiptItem`: `{ id, name, unitPriceMinor, receiptQuantity, payableQuantity }`. `payableQuantity` 0 = unselected; > 0 = selected. Never exceeds `receiptQuantity`.
+- All calculations are pure functions in `src/domain/calculations.ts` — no mutable total state. The screen derives total via `useMemo(() => calculateTotal(items), [items])`.
 
-Run lint and typecheck before declaring any task done.
+## Native build gotchas
 
-## Navigation & Routing
+- The app uses native modules (`rn-mlkit-ocr`, `expo-image-picker`, `expo-dev-client`): Expo Go is **not** enough. Run `npm run android` / `npm run ios` for a dev build, or build in cloud with EAS.
+- After changing `rn-mlkit-ocr` plugin options in `app.json` (e.g. `ocrModels`, currently `latin` bundled), you must rebuild the dev/native app — JS reload alone won't pick it up.
+- Android package is currently the default `com.anonymous.test`; app name/slug is `test`. If you change `app.json` name/slug/package, rebuild required.
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+## Asking questions
 
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
-
-## Rules
-
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+- Ask the user a clarifying question or present a decision whenever anything is ambiguous — at any time, not just at the end.
+- Do not assume intent, conventions, or tradeoffs. If two reasonable approaches exist, ask which one to take.
+- Do not loop on reasoning or silently try alternative interpretations: when stuck between options or unsure about a requirement, stop and ask instead of guessing or retrying.

@@ -1,56 +1,91 @@
-# Welcome to your Expo app 👋
+# Receipt Scanner
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Android app that scans restaurant receipts via OCR and lets you select the items you want to pay for, with a live total.
 
-## Get started
+Built with Expo SDK 58, React Native 0.88, React 19, and TypeScript. OCR uses Google ML Kit via `rn-mlkit-ocr`.
 
-1. Install dependencies
+## Features
 
-   ```bash
-   npm install
-   ```
+- Take a photo of a receipt or pick one from the gallery
+- On-device OCR extracts text and geometry (no network calls)
+- Spatial parser reconstructs receipt rows and extracts item names, quantities, and prices
+- Tap items to select/deselect; selected items show ± quantity controls
+- Fractional quantities supported (3-decimal precision, e.g. 0.25 kg)
+- Live total updates instantly as you select or adjust quantities
+- Money stored as integer minor units; quantities as scaled integers — no floating-point errors
 
-2. Start the app
+## Getting started
 
-   ```bash
-   npx expo start
-   ```
+### Prerequisites
 
-In the output, you'll find options to open the app in a
+- Node.js 20+
+- npm (no bun/pnpm/yarn — the project uses `package-lock.json`)
+- Android device or emulator (the app uses native ML Kit modules; Expo Go is **not** sufficient)
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+### Install and run
 
 ```bash
-npm run reset-project
+npm install
+npm run android   # or: npx expo run:android
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+The app uses native modules (`rn-mlkit-ocr`, `expo-image-picker`, `expo-dev-client`), so you need a development build — not Expo Go.
 
-### Other setup steps
+### Verify changes
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+npx expo lint        # ESLint (first run installs eslint-config-expo)
+npx tsc --noEmit     # TypeScript type-check
+```
 
-## Learn more
+No test suite or CI exists yet.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Project structure
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```
+src/
+  app/              # Expo Router routes (file-based)
+    index.tsx       # Main screen: camera, OCR, item list, total
+    explore.tsx     # Placeholder second tab
+    _layout.tsx     # Root layout (theme, tabs, splash)
+  components/       # Reusable UI components
+    receipt-item-row.tsx   # Selectable receipt item with ± controls
+    receipt-total.tsx      # Total display
+    app-tabs.tsx           # Native tab bar
+    themed-text.tsx        # Themed text primitive
+  constants/
+    theme.ts        # Colors, spacing, fonts
+  domain/
+    receipt.ts      # ReceiptItem type, scaled-integer quantity helpers
+    calculations.ts # Pure functions: selection, quantity step, total
+  hooks/            # Theme/color-scheme hooks
+assets/             # Images, icons
+android/            # Generated (CNG) — do not hand-edit
+app.json            # Native config: plugins, permissions, icons
+```
 
-## Join the community
+## Domain model
 
-Join our community of developers creating universal apps.
+- **Money**: integer minor currency units (cents). `1250` = 12.50.
+- **Quantities**: scaled integers with scale 1000 (3 decimal places). `1500` = 1.5, `250` = 0.25.
+- **ReceiptItem**: `{ id, name, unitPriceMinor, receiptQuantity, payableQuantity }`.
+  - `payableQuantity` 0 = unselected; > 0 = selected. Never exceeds `receiptQuantity`.
+- All calculations are pure functions in `src/domain/calculations.ts` — no mutable total state.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Architecture
+
+- **Expo Router** file-based routing: every file in `src/app/` is a route.
+- **OCR flow**: image → `MlkitOcr.recognizeText(uri)` → spatial row reconstruction → parser → domain items → React state → UI.
+- **State**: single `items: ReceiptItem[]` in the screen; total derived via `useMemo(() => calculateTotal(items), [items])`.
+- **No state management library, no persistence, no backend.**
+
+## Known limitations
+
+- The parser expects at least 3 numbers per row (price, qty, total). Receipts without a visible quantity column won't parse.
+- No currency symbol in display (plain 2-decimal numbers).
+- No test infrastructure yet.
+- App name/slug is still the default `test`; Android package is `com.anonymous.test`.
+
+## License
+
+See LICENSE file.
