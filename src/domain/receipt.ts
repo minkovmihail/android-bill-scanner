@@ -39,6 +39,13 @@ export type MinorCurrency = number;
 export type ReceiptItem = {
   id: string;
   name: string;
+  /**
+   * URI of a cached image crop of the item's name on the original
+   * receipt. When present, the UI displays this image instead of `name`
+   * (which contains unusable OCR text and may be empty). Undefined for
+   * items whose name was reliably recognized.
+   */
+  nameImageUri?: string;
   unitPriceMinor: MinorCurrency;
   receiptQuantity: ScaledQuantity;
   payableQuantity: ScaledQuantity;

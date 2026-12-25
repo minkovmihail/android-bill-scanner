@@ -12,12 +12,18 @@ import {
 } from "react-native";
 
 import * as ImagePicker from "expo-image-picker";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import MlkitOcr from "rn-mlkit-ocr";
 
 import {
     type ReceiptItem,
-    toScaledQuantity,
 } from "@/domain/receipt";
+import {
+    parseReceipt,
+    frameExtent,
+    computeNameCropRect,
+    type NameCropRect,
+} from "@/domain/receipt-parser";
 import {
     calculateTotal,
     decreasePayableQuantity,
@@ -27,204 +33,53 @@ import {
 import { ReceiptItemRow } from "@/components/receipt-item-row";
 import { ReceiptTotal } from "@/components/receipt-total";
 
-type OcrLine = {
-  text: string;
-  frame: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  };
-};
+/**
+ * Creates a cached crop of an item name from the original receipt image.
+ *
+ * `rect` is in EXIF-corrected original-image pixel coordinates — the same
+ * coordinate system as the ML Kit frames — so no scaling or rotation is
+ * applied.
+ *
+ * `imageWidth`/`imageHeight` are the dimensions of the EXIF-corrected
+ * bitmap; they come from the OCR pipeline context (never from
+ * ImagePickerAsset, whose dimensions may be unrotated). Used only to clamp
+ * the crop to the image, since the crop module rejects out-of-bounds
+ * rects. Returns undefined when the crop cannot be produced; the caller
+ * must then handle the item without a name image (never with an invented
+ * name).
+ */
+async function cropItemName(
+  imageUri: string,
+  rect: NameCropRect,
+  imageWidth: number,
+  imageHeight: number
+): Promise<string | undefined> {
+  // Small padding so characters are not cut off at the crop edges.
+  const padding = 8;
 
-function parseReceipt(blocks: any[]): ReceiptItem[] {
-  // 1. Collect all lines and their positions.
-  const lines: OcrLine[] = blocks.flatMap((block) =>
-    block.lines.map((line: OcrLine) => line)
+  const crop = computeNameCropRect(
+    rect,
+    padding,
+    imageWidth,
+    imageHeight
   );
 
-  if (lines.length === 0) return [];
+  // Nothing left after clamping to the image.
+  if (!crop) return undefined;
 
-  // 2. Estimate typical text line height.
-  const heights = lines
-    .map((line) => line.frame.height)
-    .sort((a, b) => a - b);
-
-  const medianHeight = heights[Math.floor(heights.length / 2)];
-
-  // Lines within this vertical distance are considered
-  // part of the same visual receipt row.
-  const tolerance = Math.max(8, medianHeight * 0.65);
-
-  // 3. Sort by vertical position.
-  const sorted = [...lines].sort(
-    (a, b) => a.frame.y + a.frame.height / 2 -
-              (b.frame.y + b.frame.height / 2)
-  );
-
-  // 4. Group lines into visual rows.
-  const rows: {
-    centerY: number;
-    lines: OcrLine[];
-  }[] = [];
-
-  for (const line of sorted) {
-    const centerY = line.frame.y + line.frame.height / 2;
-
-    // Find an existing row close to this line.
-    let bestRow = rows.find(
-      (row) => Math.abs(row.centerY - centerY) <= tolerance
-    );
-
-    if (!bestRow) {
-      bestRow = {
-        centerY,
-        lines: [],
-      };
-
-      rows.push(bestRow);
-    }
-
-    bestRow.lines.push(line);
-
-    // Update the average vertical position.
-    bestRow.centerY =
-      bestRow.lines.reduce(
-        (sum, item) =>
-          sum + item.frame.y + item.frame.height / 2,
-        0
-      ) / bestRow.lines.length;
-  }
-
-  // 5. Sort text inside each row from left to right.
-  const visualRows = rows.map((row) =>
-    row.lines
-      .sort((a, b) => a.frame.x - b.frame.x)
-      .map((line) => line.text.trim())
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .trim()
-  );
-
-  // Debug: inspect reconstructed receipt rows.
-  console.log("========== VISUAL RECEIPT ROWS ==========");
-  visualRows.forEach((row) => console.log(row));
-  console.log("==========================================");
-
-
-  // 6. Identify product rows.
-  const ignoredWords =
-    /^(item|price|qty|quantity|total|gross|net|subtotal|vat|tax|service|cash|card|bill|date|time|waiter|discount|payment|amount)\b/i;
-
-  // Normalize OCR decimal formatting.
-  // Example: "330 .00" becomes "330.00".
-  const normalizeDecimals = (value: string) =>
-    value.replace(
-      /(\d+)\s*[.,]\s*(\d{2})(?!\d)/g,
-      "$1.$2"
-    );
-
-  const numberPattern = /\d+[.,]\d{2,3}/g;
-
-  const items: ReceiptItem[] = [];
-
-  visualRows.forEach((originalRow, index) => {
-    const row = normalizeDecimals(originalRow);
-
-    if (!row || ignoredWords.test(row)) return;
-
-    const matches = [...row.matchAll(numberPattern)];
-
-    // Expected columns: price, quantity, total.
-    if (matches.length < 3) return;
-
-    const firstNumber = matches[0].index!;
-
-    const name = row
-      .slice(0, firstNumber)
-      .trim()
-      .replace(/[-:]+$/, "");
-
-    if (!name || !/[a-zA-Z]/.test(name)) return;
-    if (ignoredWords.test(name)) return;
-
-    const numbers = matches.map((match) => match[0]);
-
-    const ocrPrice = Number(
-      numbers[numbers.length - 3]
-    );
-
-    const quantity = Number(
-      numbers[numbers.length - 2]
-    );
-
-    const total = Number(
-      numbers[numbers.length - 1]
-    );
-
-    if (
-      !Number.isFinite(ocrPrice) ||
-      !Number.isFinite(quantity) ||
-      !Number.isFinite(total) ||
-      quantity <= 0
-    ) return;
-
-    // Calculate expected unit price using the line total.
-    const calculatedPrice = total / quantity;
-
-    // Detect inconsistencies.
-    const priceMismatch =
-      Math.abs(ocrPrice * quantity - total) > 0.02;
-
-    // Use the calculated price if OCR values disagree.
-    const finalPrice = priceMismatch
-      ? calculatedPrice
-      : ocrPrice;
-
-    if (priceMismatch) {
-      console.log("PRICE CORRECTION:", {
-        name,
-        originalOCRPrice: ocrPrice,
-        quantity,
-        total,
-        correctedPrice: finalPrice,
-      });
-    }
-
-    // Convert to the domain model. Prices are rounded to integer minor
-    // currency units (equivalent to the previous toFixed(2) behavior);
-    // quantities become scaled integers (3 decimal places).
-    const unitPriceMinor = Math.round(finalPrice * 100);
-    const receiptQuantity = toScaledQuantity(quantity);
-
-    // Handle unsafe conversions explicitly instead of inventing values.
-    if (
-      !Number.isSafeInteger(unitPriceMinor) ||
-      unitPriceMinor < 0 ||
-      !Number.isSafeInteger(receiptQuantity) ||
-      receiptQuantity <= 0
-    ) {
-      console.warn("Skipped item with unconvertible OCR values:", {
-        name,
-        finalPrice,
-        quantity,
-      });
-      return;
-    }
-
-    items.push({
-      id: `${index}`,
-      name,
-      unitPriceMinor,
-      receiptQuantity,
-      payableQuantity: 0,
-    });
-
+  // The crop module loads the image with its EXIF orientation applied
+  // (same orientation handling as the OCR module), so frames and crop
+  // coordinates share the same coordinate system.
+  const manipulator = ImageManipulator.manipulate(imageUri);
+  manipulator.crop(crop);
+  const imageRef = await manipulator.renderAsync();
+  const saved = await imageRef.saveAsync({
+    compress: 0.9,
+    format: SaveFormat.JPEG,
   });
-
-  return items;
+  imageRef.release();
+  return saved.uri;
 }
-
 
 export default function App() {
   const [imageUri, setImageUri] = useState<string | null>(null);
@@ -267,7 +122,44 @@ export default function App() {
       setRecognizedText(result.text);
 
       // Convert OCR text into receipt items.
-      const parsedItems = parseReceipt(result.blocks);
+      const { items: parsedItems, nameCrops } =
+        parseReceipt(result.blocks);
+
+      // Dimensions of the EXIF-corrected image the OCR ran on, used to
+      // clamp crop rects. (ImagePickerAsset width/height can be
+      // unrotated and inconsistent with the OCR frames.)
+      const extent = frameExtent(result.blocks);
+
+      // Generate image crops for items whose OCR name was unusable.
+      // Crop failures must not break the receipt workflow: those items
+      // simply keep a (possibly empty) name and no image.
+      for (const item of parsedItems) {
+        const cropRect = nameCrops.get(item.id);
+        if (!cropRect) continue;
+
+        try {
+          const cropUri = await cropItemName(
+            uri,
+            cropRect,
+            extent.width,
+            extent.height
+          );
+          if (cropUri) {
+            item.nameImageUri = cropUri;
+          } else {
+            console.warn(
+              "No name image crop produced for item:",
+              item.id
+            );
+          }
+        } catch (error) {
+          console.warn(
+            "Failed to crop item name image:",
+            item.id,
+            error
+          );
+        }
+      }
 
       setItems(parsedItems);
 

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import {
   type ReceiptItem,
@@ -113,9 +113,19 @@ export function ReceiptItemRow({
       ]}
       onPress={() => onPress(item)}>
       <View style={styles.itemInfo}>
-        <ThemedText numberOfLines={2} ellipsizeMode="tail" style={styles.itemName}>
-          {item.name}
-        </ThemedText>
+        {item.nameImageUri ? (
+          <Image
+            source={{ uri: item.nameImageUri }}
+            style={styles.itemNameImage}
+            resizeMode="contain"
+            accessible={true}
+            accessibilityLabel="Item name shown as receipt image"
+          />
+        ) : (
+          <ThemedText numberOfLines={2} ellipsizeMode="tail" style={styles.itemName}>
+            {item.name}
+          </ThemedText>
+        )}
         <ThemedText themeColor="textSecondary" style={styles.itemPrice}>
           {formatMinorCurrency(item.unitPriceMinor)}
           {' × '}
@@ -163,6 +173,10 @@ const styles = StyleSheet.create({
   },
   itemName: {
     fontWeight: '600',
+  },
+  itemNameImage: {
+    width: '100%',
+    height: 40,
   },
   itemPrice: {
     marginTop: Spacing.half,
