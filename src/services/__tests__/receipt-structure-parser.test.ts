@@ -60,10 +60,9 @@ function rowTexts(
 // ---------------------------------------------------------------------------
 
 describe('simple one-item receipt', () => {
-  // Limitation of the section detector: a lone text row above the numbers is
-  // indistinguishable from a column header, so with a single item the name
-  // stays outside the section and cannot be associated. Repetition (two or
-  // more items) is what makes a leading name row part of the section.
+  // The lone text row above the numeric rows sits at the item rhythm and
+  // clear of the numeric column, so the detector now claims it as the item
+  // name; the store header stays outside.
   const lines: OcrLine[] = [
     line('Магазин', [100, 60, 300, 30]),
     line('Молоко', [20, 100, 200, 30]),
@@ -71,11 +70,12 @@ describe('simple one-item receipt', () => {
     line('39.00', [700, 180, 150, 30]),
   ];
 
-  it('groups the numeric rows without crashing', () => {
+  it('groups the numeric rows and includes the item name', () => {
     const result = parseReceiptStructure(lines);
 
     expect(result.section.region).not.toBeNull();
     expect(texts(result.section.includedLines)).toEqual([
+      'Молоко',
       '1 x 39.00',
       '39.00',
     ]);
@@ -92,16 +92,18 @@ describe('simple one-item receipt', () => {
     });
   });
 
-  it('associates nothing when the section has no name lines', () => {
+  it('associates the name with its row and keeps the header outside', () => {
     const result = parseReceiptStructure(lines);
 
-    expect(result.associated).toHaveLength(0);
+    expect(result.associated).toHaveLength(1);
+    expect(texts(result.associated[0].nameLines)).toEqual(['Молоко']);
+    expect(result.associated[0].row.expressions[0].text).toBe('1 x 39.00');
     expect(result.unassignedNames).toHaveLength(0);
-    // The name and the header stayed outside the section.
-    expect(texts(result.section.excludedLines)).toContain('Молоко');
+    // The store header stayed outside the section.
     expect(texts(result.section.excludedLines)).toContain('Магазин');
-    // Both rows remain unassigned.
-    expect(result.unassignedRows).toEqual(result.rows);
+    expect(texts(result.section.excludedLines)).not.toContain('Молоко');
+    // The standalone amount row has no name pointing at it.
+    expect(rowTexts(result.unassignedRows)).toEqual([['39.00']]);
   });
 
   it('returns the same line objects verbatim', () => {

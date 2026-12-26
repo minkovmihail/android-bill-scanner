@@ -620,6 +620,210 @@ describe('ambiguity', () => {
 });
 
 // ---------------------------------------------------------------------------
+// One-item receipts: lone text row above a numeric cluster
+// ---------------------------------------------------------------------------
+
+describe('one-item receipt: name above numeric rows', () => {
+  const lines: OcrLine[] = [
+    line('Store name', [100, 20, 300, 30]),
+    line('Organic Coffee Beans', [100, 200, 300, 30]),
+    line('1 x 45.00', [600, 240, 300, 30], [
+      { text: '1', frame: [600, 240, 20, 30] },
+      { text: 'x', frame: [630, 240, 20, 30] },
+      { text: '45.00', frame: [660, 240, 80, 30] },
+    ]),
+    line('45.00', [680, 280, 120, 30], [
+      { text: '45.00', frame: [680, 280, 120, 30] },
+    ]),
+    line('Payment information', [100, 400, 400, 30]),
+  ];
+
+  const result = detectItemSection(lines);
+
+  it('includes the item name with its numeric rows', () => {
+    expect(texts(result.includedLines)).toEqual([
+      'Organic Coffee Beans',
+      '1 x 45.00',
+      '45.00',
+    ]);
+  });
+
+  it('excludes the store header and the payment footer', () => {
+    expect(texts(result.excludedLines)).toContain('Store name');
+    expect(texts(result.excludedLines)).toContain('Payment information');
+  });
+});
+
+describe('one-item receipt: header above is not the item name', () => {
+  const lines: OcrLine[] = [
+    line('Store name', [100, 20, 300, 30]),
+    line('ITEM QTY PRICE', [100, 160, 800, 30], [
+      { text: 'ITEM', frame: [100, 160, 60, 30] },
+      { text: 'QTY', frame: [400, 160, 60, 30] },
+      { text: 'PRICE', frame: [700, 160, 60, 30] },
+    ]),
+    line('Organic Coffee Beans', [100, 200, 300, 30]),
+    line('1 x 45.00', [600, 240, 300, 30], [
+      { text: '1', frame: [600, 240, 20, 30] },
+      { text: 'x', frame: [630, 240, 20, 30] },
+      { text: '45.00', frame: [660, 240, 80, 30] },
+    ]),
+    line('45.00', [680, 280, 120, 30], [
+      { text: '45.00', frame: [680, 280, 120, 30] },
+    ]),
+  ];
+
+  const result = detectItemSection(lines);
+
+  it('keeps the column header out of the item region', () => {
+    expect(texts(result.includedLines)).toEqual([
+      'Organic Coffee Beans',
+      '1 x 45.00',
+      '45.00',
+    ]);
+    expect(texts(result.excludedLines)).toContain('ITEM QTY PRICE');
+  });
+});
+
+describe('one-item receipt: footer below stays excluded', () => {
+  const lines: OcrLine[] = [
+    line('Store name', [100, 20, 300, 30]),
+    line('Organic Coffee Beans', [100, 200, 300, 30]),
+    line('1 x 45.00', [600, 240, 300, 30], [
+      { text: '1', frame: [600, 240, 20, 30] },
+      { text: 'x', frame: [630, 240, 20, 30] },
+      { text: '45.00', frame: [660, 240, 80, 30] },
+    ]),
+    line('45.00', [680, 280, 120, 30], [
+      { text: '45.00', frame: [680, 280, 120, 30] },
+    ]),
+    line('Thank you for your visit', [100, 340, 500, 30]),
+  ];
+
+  const result = detectItemSection(lines);
+
+  it('ends the region at the numeric rows', () => {
+    expect(texts(result.includedLines)).toEqual([
+      'Organic Coffee Beans',
+      '1 x 45.00',
+      '45.00',
+    ]);
+    expect(texts(result.excludedLines)).toContain(
+      'Thank you for your visit'
+    );
+  });
+});
+
+describe('multi-item receipts are unchanged', () => {
+  it('still detects three items with separate name lines', () => {
+    const lines: OcrLine[] = [
+      line('Лазаня "Болонезе"', [100, 100, 450, 30]),
+      line('1 x 39.00', [650, 140, 250, 30], [
+        { text: '1', frame: [650, 140, 20, 30] },
+        { text: 'x', frame: [680, 140, 20, 30] },
+        { text: '39.00', frame: [720, 140, 80, 30] },
+      ]),
+      line('39.00', [700, 180, 150, 30], [
+        { text: '39.00', frame: [700, 180, 150, 30] },
+      ]),
+      line('Супа "Младо телешко"', [100, 240, 450, 30]),
+      line('2 x 30.00', [650, 280, 250, 30], [
+        { text: '2', frame: [650, 280, 20, 30] },
+        { text: 'x', frame: [680, 280, 20, 30] },
+        { text: '30.00', frame: [720, 280, 80, 30] },
+      ]),
+      line('60.00', [700, 320, 150, 30], [
+        { text: '60.00', frame: [700, 320, 150, 30] },
+      ]),
+      line('Грeяно бяло вино', [100, 380, 450, 30]),
+      line('1 x 15.00', [650, 420, 250, 30], [
+        { text: '1', frame: [650, 420, 20, 30] },
+        { text: 'x', frame: [680, 420, 20, 30] },
+        { text: '15.00', frame: [720, 420, 80, 30] },
+      ]),
+      line('15.00', [700, 460, 150, 30], [
+        { text: '15.00', frame: [700, 460, 150, 30] },
+      ]),
+      line('127.00', [100, 560, 300, 30], [
+        { text: '127.00', frame: [100, 560, 300, 30] },
+      ]),
+      line('Payment information', [100, 600, 400, 30]),
+    ];
+
+    const result = detectItemSection(lines);
+
+    expect(texts(result.includedLines)).toEqual([
+      'Лазаня "Болонезе"',
+      '1 x 39.00',
+      '39.00',
+      'Супа "Младо телешко"',
+      '2 x 30.00',
+      '60.00',
+      'Грeяно бяло вино',
+      '1 x 15.00',
+      '15.00',
+    ]);
+    expect(result.region?.startIndex).toBe(0);
+    expect(result.region?.endIndex).toBe(8);
+    expect(texts(result.excludedLines)).toContain('127.00');
+    expect(texts(result.excludedLines)).toContain('Payment information');
+  });
+});
+
+describe('ambiguous geometry stays conservative', () => {
+  it('drops a lone text row when the rhythm is unproven', () => {
+    // Two numeric rows only: a single numeric gap cannot corroborate an
+    // item-row rhythm, so the lone text row above them is not claimed as
+    // an item name.
+    const lines: OcrLine[] = [
+      line('Some header text', [100, 100, 300, 30]),
+      line('12.00', [700, 200, 100, 30], [
+        { text: '12.00', frame: [700, 200, 100, 30] },
+      ]),
+      line('18.00', [700, 240, 100, 30], [
+        { text: '18.00', frame: [700, 240, 100, 30] },
+      ]),
+    ];
+
+    const result = detectItemSection(lines);
+
+    expect(texts(result.includedLines)).toEqual(['12.00', '18.00']);
+    expect(texts(result.excludedLines)).toContain('Some header text');
+  });
+
+  it('drops a lone text row separated by a header-sized gap', () => {
+    // The text row sits far above the numeric rhythm, like a detached
+    // header: not enough geometric evidence to attach it to the cluster.
+    const lines: OcrLine[] = [
+      line('Store name', [100, 20, 300, 30]),
+      line('Detached text row', [100, 60, 300, 30]),
+      line('Coffee 1 7.00', [100, 300, 300, 30], [
+        { text: 'Coffee', frame: [100, 300, 80, 30] },
+        { text: '1', frame: [400, 300, 30, 30] },
+        { text: '7.00', frame: [700, 300, 60, 30] },
+      ]),
+      line('7.00', [700, 340, 100, 30], [
+        { text: '7.00', frame: [700, 340, 100, 30] },
+      ]),
+      line('Tea 1 2.00', [100, 380, 300, 30], [
+        { text: 'Tea', frame: [100, 380, 50, 30] },
+        { text: '1', frame: [400, 380, 30, 30] },
+        { text: '2.00', frame: [700, 380, 60, 30] },
+      ]),
+    ];
+
+    const result = detectItemSection(lines);
+
+    expect(texts(result.includedLines)).toEqual([
+      'Coffee 1 7.00',
+      '7.00',
+      'Tea 1 2.00',
+    ]);
+    expect(texts(result.excludedLines)).toContain('Detached text row');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Tokenization helpers
 // ---------------------------------------------------------------------------
 

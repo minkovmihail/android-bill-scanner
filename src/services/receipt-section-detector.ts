@@ -245,6 +245,12 @@ const LARGE_GAP_FACTOR = 2.5; // soft penalty inside a region
 const COLUMN_TOLERANCE = 0.05;
 const MIN_NUMERIC_ROWS = 2; // repetition requirement
 const AMBIGUITY_RATIO = 0.85;
+// Evidence required to accept a lone text row above a cluster as a one-item
+// name instead of a header: a tight leading gap plus a rhythm corroborated
+// by extra numeric-row gaps and an aligned numeric column the text row
+// stays clear of (a column header would reach into it).
+const LEADING_NAME_GAP_FACTOR = 1.5;
+const RHYTHM_GAP_SAMPLES = 2;
 
 type Cluster = {
   /** Row indices of the cluster's numeric rows. */
@@ -267,6 +273,42 @@ function spanGaps(gaps: number[], from: number, to: number): number {
 }
 
 /**
+ * Decides whether a lone text row directly above a numeric cluster is a
+ * one-item name rather than a header. Geometry-only evidence: a tight
+ * leading gap near the item-row rhythm, a rhythm corroborated by extra
+ * numeric-row gaps, and horizontal clearance from the numeric column —
+ * a column header spans into it. Weak evidence keeps the row excluded.
+ */
+function loneLeadingRowIsName(
+  row: Row,
+  leadingGap: number,
+  medianGap: number,
+  gaps: number[],
+  rows: Row[],
+  numericColumn: { x0: number; x1: number } | null,
+  extent: { left: number; right: number }
+): boolean {
+  if (row.hasNumeric) return false;
+  if (medianGap <= 0) return false;
+  const numericRowGaps = gaps.filter(
+    (_, i) => rows[i].hasNumeric || rows[i + 1]?.hasNumeric
+  );
+  if (numericRowGaps.length < RHYTHM_GAP_SAMPLES) return false;
+  if (leadingGap > medianGap * LEADING_NAME_GAP_FACTOR) return false;
+  if (numericColumn && extent.right > extent.left) {
+    const right = row.lines.reduce(
+      (max, line) => Math.max(max, line.frame.x + line.frame.width),
+      -Infinity
+    );
+    const colStart = extent.left + numericColumn.x0 * (extent.right - extent.left);
+    if (right >= colStart - COLUMN_TOLERANCE * (extent.right - extent.left)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Groups rows into clusters. With geometry, consecutive rows belong to the
  * same cluster when the gap between them is within GAP_BREAK_FACTOR of the
  * median row gap — text rows between numeric rows are bridged naturally
@@ -274,7 +316,13 @@ function spanGaps(gaps: number[], from: number, to: number): number {
  * position of each other group together. Clusters without
  * MIN_NUMERIC_ROWS numeric rows are dropped by the scorer.
  */
-function clusterRows(rows: Row[], gaps: number[], medianGap: number): Cluster[] {
+function clusterRows(
+  rows: Row[],
+  gaps: number[],
+  medianGap: number,
+  numericColumn: { x0: number; x1: number } | null,
+  extent: { left: number; right: number }
+): Cluster[] {
   if (rows.length === 0) return [];
 
   const clusters: Cluster[] = [];
@@ -311,8 +359,9 @@ function clusterRows(rows: Row[], gaps: number[], medianGap: number): Cluster[] 
   // Classify leading text rows (above the first numeric row): a lone text
   // row is indistinguishable from a column header, so it is dropped unless
   // the cluster repeats a text/number pattern internally (multi-line item
-  // name). A leading text row separated by an unusually large gap is a
-  // header even when the pattern repeats.
+  // name). Without that pattern, a one-item name is accepted only when
+  // geometry proves it: near the item-row rhythm and clear of the numeric
+  // column (a header would span it).
   for (const cluster of kept) {
     const firstNumeric = cluster.numericRows[0];
     const lastNumeric = cluster.numericRows[cluster.numericRows.length - 1];
@@ -322,11 +371,26 @@ function clusterRows(rows: Row[], gaps: number[], medianGap: number): Cluster[] 
       if (!rows[i].hasNumeric) internalTextRows++;
     }
 
-    if (internalTextRows >= 1 && firstNumeric > 0 && !rows[firstNumeric - 1].hasNumeric) {
+    if (firstNumeric > 0 && !rows[firstNumeric - 1].hasNumeric) {
       const leadingGap = gaps.length > 0 ? gaps[firstNumeric - 1] : 0;
-      const tooFar =
-        medianGap > 0 && leadingGap > medianGap * LEADING_GAP_FACTOR;
-      if (!tooFar) cluster.leading = firstNumeric - 1;
+      if (internalTextRows >= 1) {
+        // Repeated text/number pattern: normal leading-gap check.
+        const tooFar =
+          medianGap > 0 && leadingGap > medianGap * LEADING_GAP_FACTOR;
+        if (!tooFar) cluster.leading = firstNumeric - 1;
+      } else if (
+        loneLeadingRowIsName(
+          rows[firstNumeric - 1],
+          leadingGap,
+          medianGap,
+          gaps,
+          rows,
+          numericColumn,
+          extent
+        )
+      ) {
+        cluster.leading = firstNumeric - 1;
+      }
     }
 
     // Trailing text rows (below the last numeric row) are footer-like and
@@ -551,7 +615,7 @@ export function detectItemSection(lines: OcrLine[]): ItemSection {
   // numeric rows. A cluster may start on a text row (multi-line item
   // name above the numbers) — but only when the gap to the first numeric
   // row is small (LEADING_GAP_FACTOR), not a header gap.
-  const rawGroups = clusterRows(rows, gaps, medianGap);
+  const rawGroups = clusterRows(rows, gaps, medianGap, numericColumn, extent);
   const clusters = rawGroups.filter((cluster) => cluster.numericRows.length > 0);
 
   const scored = clusters
