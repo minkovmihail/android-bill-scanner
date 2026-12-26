@@ -23,6 +23,7 @@ import {
     frameExtent,
     computeNameCropRect,
     type NameCropRect,
+    type OcrLine,
 } from "@/domain/receipt-parser";
 import {
     calculateTotal,
@@ -32,6 +33,7 @@ import {
 } from "@/domain/calculations";
 import { ReceiptItemRow } from "@/components/receipt-item-row";
 import { ReceiptTotal } from "@/components/receipt-total";
+import { detectItemSection } from "@/services/receipt-section-detector";
 
 /**
  * Creates a cached crop of an item name from the original receipt image.
@@ -111,6 +113,22 @@ export default function App() {
       // Convert OCR text into receipt items.
       const { items: parsedItems, nameCrops } =
         parseReceipt(result.blocks);
+
+      // Log-only: structural detection of the item section (Part 1).
+      // Does not affect item extraction yet.
+      const ocrLines: OcrLine[] = result.blocks.flatMap(
+        (block: { lines: OcrLine[] }) => block.lines
+      );
+      const section = detectItemSection(ocrLines);
+      console.log(
+        "Item section detection:",
+        JSON.stringify({
+          region: section.region,
+          confidence: section.confidence,
+          diagnostics: section.diagnostics,
+          alternatives: section.alternatives.length,
+        })
+      );
 
       // Dimensions of the EXIF-corrected image the OCR ran on, used to
       // clamp crop rects. (ImagePickerAsset width/height can be

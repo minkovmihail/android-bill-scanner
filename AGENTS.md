@@ -6,6 +6,7 @@ Android bill/receipt scanner app: Expo SDK 58 + React Native 0.88 + React 19, Ty
 - Add deps with `npx expo install <pkg>` — never `npm install <pkg>` (resolves SDK-compatible versions).
 - Verify before done: `npm test`, then `npx expo lint`, then `npx tsc --noEmit`. No CI exists.
 - This is SDK 58; don't trust memorized Expo/RN APIs. Check versioned docs at https://docs.expo.dev/versions/ and https://docs.expo.dev/llms.txt.
+- Never try to open, read, or parse an image file directly (no image viewers, no binary/text reads, no inline base64 dumps). Image handling belongs to the native modules (`rn-mlkit-ocr`, `expo-image-picker`); inspect behavior via code, logs, or tests instead.
 
 ## Architecture
 
