@@ -11,29 +11,28 @@ import {
     View,
 } from "react-native";
 
-import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import * as ImagePicker from "expo-image-picker";
 import { recognizeText } from "rn-mlkit-ocr";
 
-import {
-    type ReceiptItem,
-} from "@/domain/receipt";
-import {
-    parseReceipt,
-    frameExtent,
-    computeNameCropRect,
-    type NameCropRect,
-    type OcrLine,
-} from "@/domain/receipt-parser";
+import { ReceiptItemRow } from "@/components/receipt-item-row";
+import { ReceiptTotal } from "@/components/receipt-total";
 import {
     calculateTotal,
     decreasePayableQuantity,
     increasePayableQuantity,
     toggleItemSelection,
 } from "@/domain/calculations";
-import { ReceiptItemRow } from "@/components/receipt-item-row";
-import { ReceiptTotal } from "@/components/receipt-total";
-import { detectItemSection } from "@/services/receipt-section-detector";
+import {
+    type ReceiptItem,
+} from "@/domain/receipt";
+import {
+    computeNameCropRect,
+    frameExtent,
+    parseReceipt,
+    type NameCropRect,
+    type OcrLine,
+} from "@/domain/receipt-parser";
 
 /**
  * Creates a cached crop of an item name from the original receipt image.
@@ -109,6 +108,10 @@ export default function App() {
     try {
       // Run Google ML Kit OCR.
       const result = await recognizeText(uri);
+      
+      console.log("=== OCR RESULT ===");
+      console.log(JSON.stringify(result));
+      console.log("=== OCR RESULT ===");
 
       // Convert OCR text into receipt items.
       const { items: parsedItems, nameCrops } =
@@ -118,16 +121,6 @@ export default function App() {
       // Does not affect item extraction yet.
       const ocrLines: OcrLine[] = result.blocks.flatMap(
         (block: { lines: OcrLine[] }) => block.lines
-      );
-      const section = detectItemSection(ocrLines);
-      console.log(
-        "Item section detection:",
-        JSON.stringify({
-          region: section.region,
-          confidence: section.confidence,
-          diagnostics: section.diagnostics,
-          alternatives: section.alternatives.length,
-        })
       );
 
       // Dimensions of the EXIF-corrected image the OCR ran on, used to

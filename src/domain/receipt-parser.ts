@@ -1,8 +1,8 @@
 /** Pure receipt OCR parsing: converts ML Kit OCR output into receipt items. */
 
 import {
-  type ReceiptItem,
-  toScaledQuantity,
+    type ReceiptItem,
+    toScaledQuantity,
 } from './receipt';
 
 export type OcrFrame = {
@@ -236,9 +236,9 @@ export function parseReceipt(blocks: any[]): ParsedReceipt {
   }));
 
   // Debug: inspect reconstructed receipt rows.
-  console.log('========== VISUAL RECEIPT ROWS ==========');
-  visualRows.forEach((row) => console.log(row.text));
-  console.log('==========================================');
+  // console.log('========== VISUAL RECEIPT ROWS ==========');
+  // visualRows.forEach((row) => console.log(row.text));
+  // console.log('==========================================');
 
   // 6. Identify product rows.
   const ignoredWords =
@@ -318,13 +318,13 @@ export function parseReceipt(blocks: any[]): ParsedReceipt {
       : ocrPrice;
 
     if (priceMismatch) {
-      console.log('PRICE CORRECTION:', {
-        name,
-        originalOCRPrice: ocrPrice,
-        quantity,
-        total,
-        correctedPrice: finalPrice,
-      });
+      // console.log('PRICE CORRECTION:', {
+      //   name,
+      //   originalOCRPrice: ocrPrice,
+      //   quantity,
+      //   total,
+      //   correctedPrice: finalPrice,
+      // });
     }
 
     // Convert to the domain model. Prices are rounded to integer minor
